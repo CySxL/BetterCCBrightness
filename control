@@ -12,6 +12,7 @@ Description: A fork of level3tjg's BetterCCBrightness.
  * reduce white point with an intensity slider.
  * set Night Shift strength with a slider.
  * show each slider's level as a percentage, black over the fill & white above it.
+ * swipe up from the bottom to close the expanded module.
 Author: level3tjg, CySxL
 Maintainer: CySxL
 Icon: https://cysxl.github.io/icons/com.cysxl.betterccbrightness.png
