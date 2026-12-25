@@ -76,6 +76,95 @@ static UIFont *percentFont(CGFloat size) {
   return font;
 }
 
+// The top edge of the filled part.
+static CGFloat fillTop(CCUIContinuousSliderView *slider) {
+  CGFloat height = CGRectGetHeight(slider.bounds);
+  UIView *fill = [slider respondsToSelector:@selector(valueIndicatorClippingView)]
+                     ? slider.valueIndicatorClippingView
+                     : nil;
+  CGFloat top = fill ? CGRectGetMinY(fill.frame) : height * (1 - slider.value);
+  return MIN(MAX(top, 0), height);
+}
+
+static void setFrame(UIView *view, CGRect frame) {
+  if (!CGRectEqualToRect(view.frame, frame)) view.frame = frame;
+}
+
+static UIView *percentClip(UILabel *label, UIColor *color) {
+  label.textAlignment = NSTextAlignmentCenter;
+  label.adjustsFontSizeToFitWidth = YES;
+  label.minimumScaleFactor = .6;
+  label.textColor = color;
+
+  UIView *face = [UIView new];
+  [face addSubview:label];
+
+  // Touches have to reach the slider itself.
+  UIView *clip = [UIView new];
+  clip.clipsToBounds = YES;
+  clip.userInteractionEnabled = NO;
+  [clip addSubview:face];
+  return clip;
+}
+
+// The percentage drawn twice, white in a clip above the edge of the fill and
+// black in one below it. Each label sits in a face the size of the slider, so a
+// drag moves the face and leaves the label alone.
+@implementation BCCBPercentOverlay {
+  UILabel *_lightLabel;
+  UILabel *_darkLabel;
+  UIView *_lightClip;
+  UIView *_darkClip;
+  CGFloat _fontSize;
+  NSInteger _percent;
+}
+
+- (instancetype)init {
+  if ((self = [super init])) {
+    _lightLabel = [UILabel new];
+    _darkLabel = [UILabel new];
+    _lightClip = percentClip(_lightLabel, UIColor.whiteColor);
+    _darkClip = percentClip(_darkLabel, UIColor.blackColor);
+    _percent = -1;
+  }
+  return self;
+}
+
+// This runs on the drag path, so nothing is assigned that has not changed.
+- (void)layoutInSlider:(CCUIContinuousSliderView *)slider fontSize:(CGFloat)fontSize {
+  CGFloat width = CGRectGetWidth(slider.bounds);
+  CGFloat height = CGRectGetHeight(slider.bounds);
+  CGFloat top = fillTop(slider);
+
+  if (slider.subviews.lastObject != _lightClip) {
+    [slider addSubview:_darkClip];
+    [slider addSubview:_lightClip];
+  }
+
+  setFrame(_lightClip, CGRectMake(0, 0, width, top));
+  setFrame(_darkClip, CGRectMake(0, top, width, height - top));
+  setFrame(_lightLabel.superview, CGRectMake(0, 0, width, height));
+  setFrame(_darkLabel.superview, CGRectMake(0, -top, width, height));
+
+  CGRect labelFrame = CGRectMake(0, height / 2 - fontSize, width, fontSize * 2);
+  setFrame(_lightLabel, labelFrame);
+  setFrame(_darkLabel, labelFrame);
+
+  if (fontSize != _fontSize) {
+    _fontSize = fontSize;
+    _lightLabel.font = _darkLabel.font = percentFont(fontSize);
+  }
+
+  NSInteger percent = lroundf(slider.value * 100);
+
+  if (percent != _percent) {
+    _percent = percent;
+    _lightLabel.text = _darkLabel.text = [NSString stringWithFormat:@"%ld%%", (long)percent];
+  }
+}
+
+@end
+
 %group DisplayModuleHooks
 
 %hook CCUIDisplayBackgroundViewController
@@ -397,16 +486,15 @@ static UIFont *percentFont(CGFloat size) {
 
 %hook CCUIContinuousSliderView
 // clang-format off
-%property(nonatomic, strong) UILabel *bccbPercentLabel;
+%property(nonatomic, strong) BCCBPercentOverlay *bccbPercentOverlay;
 %property(nonatomic, strong) NSNumber *bccbShowsPercent;
-%property(nonatomic, assign) NSInteger bccbPercent;
 // clang-format on
 - (void)layoutSubviews {
   %orig;
-  [self bccbUpdatePercentLabel];
+  [self bccbUpdatePercent];
 }
 %new
-- (void)bccbUpdatePercentLabel {
+- (void)bccbUpdatePercent {
   NSNumber *showsPercent = self.bccbShowsPercent;
 
   if (!showsPercent) {
@@ -416,40 +504,17 @@ static UIFont *percentFont(CGFloat size) {
   }
   if (!showsPercent.boolValue) return;
 
-  UILabel *label = self.bccbPercentLabel;
-
-  if (!label) {
-    label = [UILabel new];
-    label.textAlignment = NSTextAlignmentCenter;
-    label.userInteractionEnabled = NO;
-    label.adjustsFontSizeToFitWidth = YES;
-    label.minimumScaleFactor = .6;
-    self.bccbPercentLabel = label;
-    self.bccbPercent = -1;
-    [self addSubview:label];
-  }
-
   CGFloat width = CGRectGetWidth(self.bounds);
-  CGFloat size = percentSize(width, showsPercent.intValue == 2);
-  CGRect frame = CGRectMake(0, CGRectGetMidY(self.bounds) - size, width, size * 2);
+  if (!width || !CGRectGetHeight(self.bounds)) return;
 
-  // This runs on the drag path, so nothing is assigned that has not changed.
-  if (!CGRectEqualToRect(label.frame, frame)) {
-    label.frame = frame;
-    label.font = percentFont(size);
+  BCCBPercentOverlay *overlay = self.bccbPercentOverlay;
+
+  if (!overlay) {
+    overlay = [BCCBPercentOverlay new];
+    self.bccbPercentOverlay = overlay;
   }
 
-  NSInteger percent = lroundf(self.value * 100);
-
-  if (percent != self.bccbPercent) {
-    self.bccbPercent = percent;
-    label.text = [NSString stringWithFormat:@"%ld%%", (long)percent];
-
-    // The label sits at the middle, so the fill reaches it at half.
-    label.textColor = percent >= 50 ? UIColor.blackColor : UIColor.whiteColor;
-  }
-
-  if (self.subviews.lastObject != label) [self bringSubviewToFront:label];
+  [overlay layoutInSlider:self fontSize:percentSize(width, showsPercent.intValue == 2)];
 }
 %end
 

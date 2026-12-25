@@ -44,13 +44,17 @@ extern void MADisplayFilterPrefSetReduceWhitePointIntensity(double);
 @property(nonatomic) BOOL useAlternateBackground;
 @end
 
+@interface BCCBPercentOverlay : NSObject
+- (void)layoutInSlider:(CCUIContinuousSliderView *)slider fontSize:(CGFloat)fontSize;
+@end
+
 // Prefixed because other tweaks label these sliders too, and %new leaves the
 // first implementation of a selector in place.
 @interface CCUIContinuousSliderView ()
-@property(nonatomic) UILabel *bccbPercentLabel;
+@property(nonatomic, readonly) UIView *valueIndicatorClippingView;
+@property(nonatomic) BCCBPercentOverlay *bccbPercentOverlay;
 @property(nonatomic) NSNumber *bccbShowsPercent;
-@property(nonatomic) NSInteger bccbPercent;
-- (void)bccbUpdatePercentLabel;
+- (void)bccbUpdatePercent;
 @end
 
 @interface CCUIModuleCollectionViewController : UIViewController

@@ -11,7 +11,7 @@ Description: A fork of level3tjg's BetterCCBrightness.
  * toggle auto-lock & auto-brightness.
  * reduce white point with an intensity slider.
  * set Night Shift strength with a slider.
- * show each brightness slider's level as a percentage.
+ * show each slider's level as a percentage, black over the fill & white above it.
 Author: level3tjg, CySxL
 Maintainer: CySxL
 Icon: https://cysxl.github.io/icons/com.cysxl.betterccbrightness.png

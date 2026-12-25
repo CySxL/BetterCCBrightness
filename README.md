@@ -3,7 +3,8 @@
 Adds more controls to the expanded brightness module in Control Center: auto-lock,
 auto-brightness, reduce white point (with an intensity slider) and a Night Shift
 strength slider. Every slider in the module, including the stock brightness one
-in the collapsed tile, draws its current level as a percentage.
+in the collapsed tile, draws its current level as a percentage, black over the
+filled part and white above it.
 
 All credit goes to [level3tjg](https://github.com/level3tjg/BetterCCBrightness).
 Apart from the percentage labels the implementation is his; the rest of the
