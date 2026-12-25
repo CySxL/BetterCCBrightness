@@ -31,7 +31,9 @@ static BOOL sliderIsInDisplayModule(UIView *slider) {
   static NSBundle *displayModule = nil;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
-    displayModule = [NSBundle bundleForClass:%c(CCUIDisplayBackgroundViewController)];
+    // A nil class answers with the main bundle, which would match every slider.
+    Class module = %c(CCUIDisplayBackgroundViewController);
+    if (module) displayModule = [NSBundle bundleForClass:module];
   });
 
   for (UIResponder *responder = slider.nextResponder; responder;
@@ -274,7 +276,8 @@ static UIView *percentClip(UILabel *label, UIColor *color) {
 
   NSMutableArray *mutableFooterButtons = [self.buttons mutableCopy];
   [mutableFooterButtons removeObject:self.nightShiftButton];
-  [mutableFooterButtons insertObject:self.autoLockButton atIndex:1];
+  [mutableFooterButtons insertObject:self.autoLockButton
+                             atIndex:MIN(1, mutableFooterButtons.count)];
   self.buttons = [mutableFooterButtons copy];
 
   if ([CBClient supportsBlueLightReduction]) {
@@ -484,6 +487,10 @@ static UIView *percentClip(UILabel *label, UIColor *color) {
 }
 %end
 
+%end
+
+%group PercentHooks
+
 %hook CCUIContinuousSliderView
 // clang-format off
 %property(nonatomic, strong) BCCBPercentOverlay *bccbPercentOverlay;
@@ -549,6 +556,16 @@ static UIView *percentClip(UILabel *label, UIColor *color) {
 
 %end
 
+// What DisplayModuleHooks takes for granted. On a firmware that dropped any of it
+// they would raise as the module expands.
+static BOOL displayModuleIsSupported(void) {
+  Class module = objc_getClass("CCUIDisplayBackgroundViewController");
+  return class_getInstanceVariable(module, "_packageView") &&
+         [module instancesRespondToSelector:@selector(styleModeButton)] &&
+         [module instancesRespondToSelector:@selector(nightShiftButton)] &&
+         [module instancesRespondToSelector:@selector(_subtitleForTrueToneEnabled:)];
+}
+
 static void add_image(const struct mach_header *mh, intptr_t vmaddr_slide) {
   // A second pass over the same bundle would stack the hooks and add every
   // button twice.
@@ -560,9 +577,12 @@ static void add_image(const struct mach_header *mh, intptr_t vmaddr_slide) {
               "/System/Library/ControlCenter/Bundles/DisplayModule.bundle/DisplayModule")) {
     hooked = YES;
     dispatch_async(dispatch_get_main_queue(), ^{
-      class_addProtocol(%c(CCUIDisplayBackgroundViewController),
-                        objc_getProtocol("MCProfileConnectionObserver"));
-      %init(DisplayModuleHooks);
+      %init(PercentHooks);
+      if (displayModuleIsSupported()) {
+        class_addProtocol(%c(CCUIDisplayBackgroundViewController),
+                          objc_getProtocol("MCProfileConnectionObserver"));
+        %init(DisplayModuleHooks);
+      }
       if (objc_getClass("CCUIDisplayModuleViewController")) %init(SwipeDismissHooks);
     });
   }
